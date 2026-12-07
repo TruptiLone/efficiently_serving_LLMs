@@ -363,8 +363,158 @@ def filter_diagram():
     save(fig, "l3_filter.png")
 
 
+# 10. vLLM production chapter ------------------------------------------------
+def vllm_stack():
+    fig, ax = canvas(12, 6.4, "vLLM chapter · What runs where",
+                     "One process serves an OpenAI-style API; the engine batches every step on the GPU.")
+    # clients
+    for i, lab in enumerate(["user 1", "user 2", "...", "user 32"]):
+        box(ax, 0.3, 4.3 - i * 0.85, 1.3, 0.6, lab, fc=AMBER_L, ec=AMBER, fs=9.5)
+    ax.text(0.95, 0.75, "vllm bench serve\n(closed loop:\nc requests in flight)", ha="center", fontsize=8.5, color=MUTED)
+    arrow(ax, 1.7, 3.0, 2.4, 3.0, c=INK)
+    # api server
+    box(ax, 2.5, 2.2, 2.0, 1.6, "", fc=GREY_L, ec=INK)
+    ax.text(3.5, 3.45, "API server", ha="center", fontsize=11, weight="bold", color=INK)
+    ax.text(3.5, 2.75, "/v1/completions\ntokenize, stream\ntokens back", ha="center", va="center", fontsize=8.5, color=INK)
+    arrow(ax, 4.55, 3.0, 5.15, 3.0, c=INK)
+    # engine
+    box(ax, 5.2, 0.6, 6.5, 4.6, "", fc="#f9fafb", ec="#d1d5db")
+    ax.text(5.4, 4.85, "Engine core", fontsize=11, weight="bold", color=INK)
+    box(ax, 5.45, 3.2, 2.9, 1.35, "", fc=VIOLET_L, ec=VIOLET)
+    ax.text(6.9, 4.2, "Scheduler", ha="center", fontsize=10.5, weight="bold", color=VIOLET)
+    ax.text(6.9, 3.6, "continuous batching\nchunked prefill\nqueue + preemption", ha="center", va="center", fontsize=8.3, color=INK)
+    box(ax, 8.6, 3.2, 2.9, 1.35, "", fc=TEAL_L, ec=TEAL)
+    ax.text(10.05, 4.2, "Model runner", ha="center", fontsize=10.5, weight="bold", color=TEAL)
+    ax.text(10.05, 3.6, "CUDA graphs\nFlashInfer attention\nfp16 matmuls", ha="center", va="center", fontsize=8.3, color=INK)
+    arrow(ax, 8.4, 3.85, 8.55, 3.85, c=INK)
+    # gpu
+    box(ax, 5.45, 0.85, 6.05, 1.95, "", fc="white", ec=INK, lw=1.6)
+    ax.text(5.65, 2.45, "Tesla T4 GPU · 15 GiB GDDR6 memory · 320 GB/s", fontsize=9.5, weight="bold", color=INK)
+    segs = [("weights\n2.89", 2.89, GREY_L, INK), ("KV cache (PagedAttention blocks)\n8.88 GiB = 332,592 tokens", 8.88, AMBER_L, AMBER),
+            ("CG\n0.84", 0.84, VIOLET_L, VIOLET), ("free 15%\n+ other", 2.4, "white", "#d1d5db")]
+    x, total = 5.6, sum(sg[1] for sg in segs)
+    for lab, gib, fc, ec in segs:
+        w = 5.75 * gib / total
+        box(ax, x, 1.0, w - 0.03, 1.1, lab, fc=fc, ec=ec, fs=7.8, r=0.04)
+        x += w
+    save(fig, "vllm_stack.png")
+
+
+def paged_attention():
+    fig, ax = canvas(12.3, 5.7, "vLLM chapter · Hand-built cache vs PagedAttention",
+                     "Lessons 1-3 kept one padded tensor per batch. vLLM keeps fixed-size blocks and a block table per request.")
+    ax.text(0.3, 4.15, "Lessons 1-3: one rectangle, padded", fontsize=11.5, weight="bold", color=AMBER)
+    rows = [7, 3, 5]
+    for r, n in enumerate(rows):
+        for c in range(8):
+            pad = c < 8 - n
+            ax.add_patch(plt.Rectangle((0.4 + c * 0.55, 3.4 - r * 0.55), 0.5, 0.45,
+                                       fc="white" if pad else TEAL_L, ec=AMBER if pad else TEAL, lw=1))
+            if pad:
+                ax.text(0.65 + c * 0.55, 3.62 - r * 0.55, "pad", ha="center", va="center", fontsize=7, color=AMBER)
+    ax.text(0.4, 1.55, "merge = pad + copy all tensors\nfilter = select + trim + copy\nlongest request sets the width",
+            fontsize=9, color=INK, va="top")
+    ax.text(5.6, 4.15, "vLLM: blocks of 16 tokens, anywhere in memory", fontsize=11.5, weight="bold", color=TEAL)
+    tables = [("req A", [3, 7, 12]), ("req B", [5]), ("req C", [1, 9])]
+    cols = [TEAL, VIOLET, AMBER]
+    for i, (name, blocks) in enumerate(tables):
+        y = 3.4 - i * 0.6
+        ax.text(5.6, y + 0.2, name, fontsize=9.5, color=cols[i], weight="bold", va="center")
+        for j, b in enumerate(blocks):
+            box(ax, 6.3 + j * 0.55, y, 0.48, 0.42, str(b), fc="white", ec=cols[i], fs=8.5, r=0.04)
+    ax.text(6.3, 1.45, "block tables", fontsize=8.5, color=MUTED)
+    owner = {3: 0, 7: 0, 12: 0, 5: 1, 1: 2, 9: 2}
+    for k in range(16):
+        x = 8.4 + (k % 4) * 0.82; y = 3.4 - (k // 4) * 0.55
+        o = owner.get(k)
+        box(ax, x, y, 0.74, 0.45, str(k), fc=[TEAL_L, VIOLET_L, AMBER_L][o] if o is not None else "white",
+            ec=cols[o] if o is not None else "#d1d5db", fs=8.5, r=0.04)
+    ax.text(8.4, 1.45, "physical KV blocks in GPU memory (free = white)", fontsize=8.5, color=MUTED)
+    ax.text(5.6, 0.95, "join = allocate blocks · leave = free blocks · no padding, no copying\n"
+            "requests with the same prefix can share blocks (prefix caching)", fontsize=9, color=INK)
+    save(fig, "vllm_paged_attention.png")
+
+
+def request_metrics():
+    fig, ax = canvas(12, 4.9, "vLLM chapter · The latency metrics of one request",
+                     "Client side view. TTFT = queue + prefill. TPOT = average gap after the first token. ITL = each gap.")
+    y = 1.6
+    segs = [("queue", 0.9, "#9ca3af"), ("prefill", 0.9, TEAL)] + [("", 0.32, "#14b8a6")] * 12
+    x = 1.0
+    xs = []
+    for lab, w, fc in segs:
+        ax.add_patch(plt.Rectangle((x, y), w - 0.04, 0.55, fc=fc, ec="white"))
+        if lab:
+            ax.text(x + w / 2, y + 0.27, lab, ha="center", va="center", fontsize=9, color="white")
+        xs.append(x); x += w
+    ax.plot([1.0] * 2, [y - 0.3, y + 1.4], color=AMBER, lw=2)
+    ax.text(1.0, y + 1.5, "request sent", ha="center", fontsize=9, color=AMBER)
+    first = xs[2]
+    ax.annotate("", xy=(first, y + 0.95), xytext=(1.0, y + 0.95), arrowprops=dict(arrowstyle="<->", color=INK))
+    ax.text((1.0 + first) / 2, y + 1.05, "TTFT", ha="center", fontsize=10.5, weight="bold", color=INK)
+    ax.annotate("", xy=(xs[4], y - 0.2), xytext=(xs[3], y - 0.2), arrowprops=dict(arrowstyle="<->", color=VIOLET))
+    ax.text((xs[3] + xs[4]) / 2, y - 0.5, "ITL", ha="center", fontsize=9.5, weight="bold", color=VIOLET)
+    ax.annotate("", xy=(x, y + 0.95), xytext=(first, y + 0.95), arrowprops=dict(arrowstyle="<->", color=TEAL))
+    ax.text((first + x) / 2, y + 1.05, "TPOT = (E2EL − TTFT) / (tokens − 1)", ha="center", fontsize=9.5, color=TEAL, weight="bold")
+    ax.annotate("", xy=(x, y - 0.95), xytext=(1.0, y - 0.95), arrowprops=dict(arrowstyle="<->", color=INK))
+    ax.text((1.0 + x) / 2, y - 1.3, "E2EL (end-to-end latency)", ha="center", fontsize=10, weight="bold", color=INK)
+    ax.text(x + 0.2, y + 0.27, "last token", fontsize=9, color=MUTED, va="center")
+    save(fig, "vllm_request_metrics.png")
+
+
+def vllm_results():
+    c = [1, 4, 8, 16, 32]
+    tput = [53.0, 231.5, 193.6, 656.5, 860.0]
+    tpot = [18.0, 16.8, 18.5, 19.9, 30.8]
+    ttft = [92.7, 69.5, 363.3, 228.9, 545.6]
+    fig, axs = plt.subplots(1, 3, figsize=(13, 4.2), dpi=150)
+    fig.patch.set_facecolor(BG)
+    fig.suptitle("vLLM chapter · Qwen2.5-1.5B on a T4: what changes as users are added",
+                 x=0.02, ha="left", fontsize=14, weight="bold", color=INK)
+    data = [(tput, "output throughput (tok/s)", TEAL, "16x more tokens/s\nfor 32x users"),
+            (tpot, "TPOT p50 (ms per token)", VIOLET, "only 1.7x slower\nper token"),
+            (ttft, "TTFT p50 (ms)", AMBER, "5.9x longer wait\nfor first token")]
+    for a, (y, lab, col, note) in zip(axs, data):
+        a.plot(c, y, "-o", color=col, lw=2.2, ms=7)
+        a.plot([8], [y[2]], "o", ms=13, mfc="none", mec="#b91c1c", mew=1.6)
+        a.set_xscale("log", base=2); a.set_xticks(c); a.set_xticklabels(c)
+        a.set_xlabel("concurrent users"); a.set_title(lab, loc="left", fontsize=10.5, color=INK)
+        for side in ("top", "right"):
+            a.spines[side].set_visible(False)
+        a.grid(alpha=0.3)
+        a.text(0.03, 0.97, note, transform=a.transAxes, va="top", fontsize=9.5, color=INK)
+        for xi, yi in zip(c, y):
+            a.annotate(f"{yi:g}", (xi, yi), textcoords="offset points", xytext=(0, 8), ha="center", fontsize=8, color=MUTED)
+    fig.text(0.02, -0.03, "Red circle = c=8 run with a one-off stall (p99 TTFT 10.8 s). Its median TPOT is normal; rerun it before quoting.",
+             fontsize=9, color="#b91c1c")
+    fig.tight_layout()
+    fig.savefig(os.path.join(OUT, "vllm_results.png"), bbox_inches="tight", facecolor=BG)
+    plt.close(fig)
+
+
+def vllm_queueing():
+    fig, ax = canvas(12, 4.7, "vLLM chapter · TTFT under load is mostly queueing",
+                     "32 users. Left: default scheduler. Right: --max-num-seqs 8, so only 8 run and 24 wait.")
+    def panel(x0, title, running, waiting, ttft, tpot, tput, col):
+        ax.text(x0, 3.45, title, fontsize=11.5, weight="bold", color=col)
+        for i in range(32):
+            r, cc = divmod(i, 8)
+            run = i < running
+            ax.add_patch(plt.Rectangle((x0 + cc * 0.42, 2.85 - r * 0.42), 0.36, 0.36,
+                                       fc=TEAL if run else "#d1d5db", ec="white"))
+        ax.text(x0, 1.2, f"TTFT p50  {ttft}", fontsize=11, weight="bold", color=INK)
+        ax.text(x0, 0.8, f"TPOT p50  {tpot}", fontsize=11, weight="bold", color=INK)
+        ax.text(x0, 0.4, f"throughput  {tput}", fontsize=11, weight="bold", color=INK)
+    panel(0.4, "default: all 32 in the batch", 32, 0, "546 ms", "30.8 ms", "860 tok/s", TEAL)
+    panel(6.4, "max-num-seqs 8: 8 run, 24 queue", 8, 24, "8,798 ms  (16x)", "20.5 ms  (≈ c=8)", "356 tok/s", AMBER)
+    ax.add_patch(plt.Rectangle((4.0, 2.6), 0.3, 0.3, fc=TEAL, ec="white")); ax.text(4.4, 2.75, "running", fontsize=9, va="center")
+    ax.add_patch(plt.Rectangle((4.0, 2.15), 0.3, 0.3, fc="#d1d5db", ec="white")); ax.text(4.4, 2.3, "waiting", fontsize=9, va="center")
+    save(fig, "vllm_queueing.png")
+
+
 if __name__ == "__main__":
     autoregressive(); kv_diagram("prefill"); kv_diagram("decode")
     throughput_latency(); padding(); static_vs_continuous(); cb_loop()
     three_way(); merge_diagram(); filter_diagram()
+    vllm_stack(); paged_attention(); request_metrics(); vllm_results(); vllm_queueing()
     print("done")

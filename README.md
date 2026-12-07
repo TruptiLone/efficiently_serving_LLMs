@@ -40,6 +40,8 @@ can make each user wait a bit longer.
 | 5 | Low-Rank Adaptation (LoRA) | Later |
 | 6 | Multi-LoRA inference | Later |
 
+**Production chapter:** [`vllm_production_benchmark.ipynb`](vllm_production_benchmark.ipynb), the same ideas on a real vLLM server on a GPU, measured under load.
+
 ## Lesson by lesson
 
 ### Lesson 1: Text Generation (prefill, decode, KV cache)
@@ -152,14 +154,54 @@ Notebook: [`lesson3_continuous_batching.ipynb`](lesson3_continuous_batching.ipyn
 
 ---
 
-## How I connect this to a real server
+## Production chapter: vLLM benchmark
 
-Alongside the course I ran vLLM with Qwen2.5-1.5B on a T4 GPU. The same ideas show up in the
-numbers:
+Notebook: [`vllm_production_benchmark.ipynb`](vllm_production_benchmark.ipynb) ([open in Colab](https://colab.research.google.com/github/TruptiLone/efficiently_serving_LLMs/blob/main/vllm_production_benchmark.ipynb)). It runs on a Colab T4 GPU and keeps the outputs of a real run.
 
-- **KV cache**: time per output token stayed around 18 ms.
-- **Continuous batching**: throughput went from 53 to 860 tokens/s at 32 users.
-- **The trade-off**: TTFT rose from 93 ms to 546 ms as more users shared the GPU.
+Lessons 1 to 3 build the ideas by hand on GPT-2. This chapter serves **Qwen2.5-1.5B-Instruct** with **vLLM 0.19.0** (fp16, Tesla T4) as an OpenAI-compatible server. It then measures the server with 1, 4, 8, 16 and 32 users at a time, using 512 tokens in and 128 out.
+
+![What runs where](images/vllm_stack.png)
+
+**Are we using the GPU and the KV cache?** Yes. The startup log shows how vLLM split the memory it was allowed to use (85% of the T4's 15 GiB):
+
+| Item | Memory |
+|---|---|
+| model weights | 2.89 GiB |
+| CUDA graphs | about 0.8 GiB |
+| **KV cache** | **8.88 GiB = 332,592 tokens** |
+
+- That is 28 KiB per token: 2 (K and V) × 28 layers × 2 KV heads × 128 × 2 bytes.
+- The cache has room for about 162 full 2,048-token requests.
+- Our test used only about 6% of it, even at 32 users.
+- vLLM stores the KV cache in 16-token blocks (PagedAttention) instead of the padded tensors we built in Lessons 2 and 3:
+
+![Hand-built cache vs PagedAttention](images/vllm_paged_attention.png)
+
+**Results**
+
+| Users | TTFT p50 | TPOT p50 | Output tok/s |
+|---|---|---|---|
+| 1 | 93 ms | 18.0 ms | 53 |
+| 4 | 69 ms | 16.8 ms | 232 |
+| 8 | 363 ms | 18.5 ms | 194 (one-off stall, p99 TTFT 10.8 s) |
+| 16 | 229 ms | 19.9 ms | 657 |
+| 32 | 546 ms | 30.8 ms | 860 |
+| 32, `--max-num-seqs 8` | 8,798 ms | 20.5 ms | 356 |
+
+![Results by concurrency](images/vllm_results.png)
+
+**What the results show**
+
+- **Batching is nearly free during decode.** Decode is memory-bound: every step reads all the weights. So 32 users gave 16× the throughput for only 1.7× slower tokens.
+- **TTFT suffers first under load.** It went from 93 to 546 ms (p99 1.7 s), because new prompts compete for prefill.
+- **TTFT is queueing.** We capped the engine at 8 sequences and sent 32 users:
+  - TPOT stayed at about 20 ms;
+  - TTFT jumped to 8.8 s;
+  - this matches Little's law almost exactly.
+
+![Queueing test](images/vllm_queueing.png)
+
+- **KV memory sets the concurrency ceiling at scale.** It was not reached here. With longer contexts or bigger models it would be, and the server would then look like the capped run: healthy TPOT, long waits for the first token.
 
 ## How to run
 
