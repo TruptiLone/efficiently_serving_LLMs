@@ -40,6 +40,97 @@ can make each user wait a bit longer.
 | 5 | Low-Rank Adaptation (LoRA) | Later |
 | 6 | Multi-LoRA inference | Later |
 
+## Lesson by lesson
+
+### Lesson 1: Text Generation (prefill, decode, KV cache)
+
+Notebook: [`lesson1_text_generation.ipynb`](lesson1_text_generation.ipynb)
+
+**Idea.** A decoder-only LLM such as GPT-2 makes **one token at a time**. It reads the text and scores all 50,257 words in its vocabulary (the **logits**). We pick the top one (greedy decoding), append it, and run again. This loop is called **autoregressive** generation.
+
+![One token at a time](images/l1_autoregressive.png)
+
+**The waste.** Without a cache, every step re-reads the whole sequence, so it recomputes the attention **keys (k)** and **values (v)** for tokens it has already seen. Attention is the biggest cost in a transformer, and the k and v matrices grow with the length of the text.
+
+**The fix: KV cache.** Store each token's k and v the first time they are computed. Generation then splits into two phases:
+
+| Phase | What goes in | Limited by | Sets |
+|---|---|---|---|
+| **Prefill** | the whole prompt, all at once | compute (big matrix math) | **TTFT** |
+| **Decode** | only the newest token, plus the cached k and v | memory bandwidth (read all weights for 1 token) | **TPOT** |
+
+![KV cache prefill](images/l1_kv_prefill.png)
+![KV cache decode](images/l1_kv_decode.png)
+
+**My result** (Colab CPU, 10 tokens, prompt "The quick brown fox jumped over the"):
+
+| | No cache | KV cache |
+|---|---|---|
+| Total time | **1.11 s** | **0.48 s** (about 2.3x faster) |
+| Output | " fence and ran to the other side of the fence" | same words |
+
+The first token takes about the same time either way (about 100 ms), because that is prefill. After that, the cached run drops to about 40 ms per token and **stays flat**, while the uncached run keeps creeping up.
+
+![My Lesson 1 timing](images/l1_result_cache_vs_no_cache.png)
+
+**Trade-off.** The cache costs memory, and it grows with every token and every user. That is why serving systems such as vLLM (PagedAttention) work hard to manage it.
+
+---
+
+### Lesson 2: Batching
+
+Notebook: [`lesson2_batching.ipynb`](lesson2_batching.ipynb)
+
+**Idea.** Put several prompts into **one tensor** and run one forward pass for all of them. During decode the GPU mostly waits on memory, so extra prompts are almost free at first.
+
+**What it takes:**
+- **Left padding:** short prompts are padded on the left so that every row ends at the same edge, where new tokens are added.
+- **Attention mask:** 0 for padding, so the model ignores it.
+- **Position ids:** count only real tokens, so each prompt still starts at position 0.
+- **`argmax(dim=1)`:** one next token per prompt, without mixing rows.
+
+![Left padding](images/l2_left_padding.png)
+
+**Throughput vs latency.** Serving one request at a time keeps each user's wait short but finishes few requests per second. Waiting and batching finishes more requests per second, but each user waits a little longer.
+
+![Throughput vs latency](images/l2_throughput_vs_latency.png)
+
+**My result:** _to fill in after my Colab run (batch sizes 1 to 128: throughput in tok/s and latency in ms per step)._
+
+| Batch size | Throughput (tok/s) | Latency (ms/step) |
+|---|---|---|
+| 1 | | |
+| 8 | | |
+| 32 | | |
+| 128 | | |
+
+**Limit.** In a static batch, everyone waits for the longest request, and new requests can't join until the batch finishes. Lesson 3 fixes this.
+
+---
+
+### Lesson 3: Continuous Batching
+
+Notebook: [`lesson3_continuous_batching.ipynb`](lesson3_continuous_batching.ipynb)
+
+**Idea.** Every token step is independent, so the batch can change after **every step**. A finished request leaves, and a waiting request takes its slot. The result is the throughput of batching without short requests waiting on long ones.
+
+![Static vs continuous batching](images/l3_static_vs_continuous.png)
+
+**The loop** (I wrote my own `init_batch`, `generate_next_token`, `merge_batches` and `filter_batch` helpers):
+
+![Continuous batching loop](images/l3_loop.png)
+
+**Experiment.** 32 requests with batch size 8. In each group of 8, one request wants 100 tokens and seven want 10, which is the worst case for static batching.
+
+| | Static batching | Continuous batching |
+|---|---|---|
+| Course video (CPU) | about 71 s | about 21 s |
+| My run | _to fill in_ | _to fill in_ |
+
+**Why it matters.** Continuous batching is what lets servers keep throughput high and per-token latency low, and it makes **token streaming** possible.
+
+---
+
 ## How I connect this to a real server
 
 Alongside the course I ran vLLM with Qwen2.5-1.5B on a T4 GPU. The same ideas show up in the

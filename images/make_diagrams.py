@@ -1,0 +1,249 @@
+"""Draws the concept diagrams used in the README and notebooks.
+Run:  python images/make_diagrams.py   (needs matplotlib)"""
+import os
+import matplotlib.pyplot as plt
+from matplotlib.patches import FancyBboxPatch, FancyArrowPatch
+
+OUT = os.path.dirname(os.path.abspath(__file__))
+INK, MUTED, BG = "#1f2937", "#6b7280", "#ffffff"
+TEAL, TEAL_L = "#0f766e", "#ccfbf1"
+AMBER, AMBER_L = "#b45309", "#fef3c7"
+VIOLET, VIOLET_L = "#6d28d9", "#ede9fe"
+GREY_L = "#e5e7eb"
+plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 11})
+
+
+def box(ax, x, y, w, h, text="", fc=GREY_L, ec=INK, tc=INK, fs=11, bold=False, r=0.08, lw=1.2):
+    ax.add_patch(FancyBboxPatch((x, y), w, h, boxstyle=f"round,pad=0,rounding_size={r}",
+                                fc=fc, ec=ec, lw=lw))
+    if text:
+        ax.text(x + w / 2, y + h / 2, text, ha="center", va="center", color=tc,
+                fontsize=fs, weight="bold" if bold else "normal")
+
+
+def arrow(ax, x1, y1, x2, y2, c=MUTED, lw=1.4, style="-|>"):
+    ax.add_patch(FancyArrowPatch((x1, y1), (x2, y2), arrowstyle=style, mutation_scale=12,
+                                 color=c, lw=lw))
+
+
+def canvas(w, h, title, sub=None):
+    fig, ax = plt.subplots(figsize=(w, h), dpi=150)
+    fig.patch.set_facecolor(BG)
+    ax.set_xlim(0, w); ax.set_ylim(0, h); ax.axis("off")
+    ax.text(0.3, h - 0.45, title, fontsize=16, weight="bold", color=INK, va="center")
+    if sub:
+        ax.text(0.3, h - 0.85, sub, fontsize=10.5, color=MUTED, va="center")
+    return fig, ax
+
+
+def save(fig, name):
+    fig.savefig(os.path.join(OUT, name), bbox_inches="tight", facecolor=BG)
+    plt.close(fig)
+
+
+# 1. Autoregressive loop --------------------------------------------------
+def autoregressive():
+    fig, ax = canvas(14, 4.6, "Lesson 1 · One token at a time",
+                     "Each step: run the model, pick the next token, append it, repeat.")
+    words = ["The", "quick", "brown", "fox", "jumped", "over", "the"]
+    nexts = [" fence", " and", " ran"]
+    base = 7
+    for step in range(3):
+        y = 2.75 - step * 0.95
+        ax.text(0.3, y + 0.3, f"step {step+1}", color=MUTED, fontsize=10, va="center")
+        x = 1.2
+        for i, w in enumerate(words + [n.strip() for n in nexts[:step]]):
+            new = i >= base
+            ww = 0.62 + 0.06 * len(w)
+            box(ax, x, y, ww, 0.6, w, fc=AMBER_L if new else GREY_L,
+                ec=AMBER if new else "#9ca3af", fs=10)
+            x += ww + 0.06
+        arrow(ax, x + 0.1, y + 0.3, x + 0.9, y + 0.3, c=TEAL)
+        box(ax, x + 0.95, y + 0.05, 1.05, 0.5, "GPT-2", fc=TEAL_L, ec=TEAL, tc=TEAL, fs=9, bold=True)
+        arrow(ax, x + 2.05, y + 0.3, x + 2.6, y + 0.3, c=TEAL)
+        box(ax, x + 2.65, y, 1.0, 0.6, nexts[step].strip(), fc=AMBER, ec=AMBER, tc="white", bold=True, fs=10)
+    ax.text(0.3, 0.15, "Orange = tokens the model generated and fed back in as input (autoregressive).",
+            color=MUTED, fontsize=9.5)
+    save(fig, "l1_autoregressive.png")
+
+
+# 2 & 3. KV cache prefill / decode ----------------------------------------
+def grid(ax, x, y, rows, cols, cell, fc, ec, hl_rows=(), hl_fc=None, hl_ec=None, label=None):
+    for r in range(rows):
+        for c in range(cols):
+            hl = r in hl_rows
+            ax.add_patch(plt.Rectangle((x + c * cell, y + (rows - 1 - r) * cell), cell * 0.92, cell * 0.92,
+                                       fc=hl_fc if hl else fc, ec=hl_ec if hl else ec, lw=0.8))
+    if label:
+        ax.text(x + cols * cell / 2, y + rows * cell + 0.15, label, ha="center", fontsize=12,
+                weight="bold", color=INK)
+
+
+def kv_diagram(phase):
+    prefill = phase == "prefill"
+    title = "Lesson 1 · KV cache, prefill" if prefill else "Lesson 1 · KV cache, decode"
+    sub = ("All prompt tokens go in together. k and v for every token are computed and SAVED."
+           if prefill else
+           "Only the newest token goes in. Old k, v rows come from the cache; one new row is added.")
+    fig, ax = canvas(10, 6.2, title, sub)
+    cell, cols = 0.32, 4
+    toks = ["The", "quick", "brown"] if prefill else ["fox"]
+    n_cached = 0 if prefill else 3
+    # input tokens
+    for i, t in enumerate(toks):
+        box(ax, 0.6 + i * 1.15, 0.35, 1.0, 0.45, t, fc=INK, ec=INK, tc="white", fs=10, r=0.2)
+    # q
+    qrows = len(toks)
+    grid(ax, 0.9, 1.4, qrows, cols, cell, VIOLET_L, VIOLET, label="q (query)")
+    # k, v
+    rows = n_cached + len(toks)
+    cached = tuple(range(n_cached))
+    for lx, name in [(3.4, "k (key)"), (5.6, "v (value)")]:
+        grid(ax, lx, 1.4, rows, cols, cell, TEAL_L, TEAL, hl_rows=cached, hl_fc=AMBER_L, hl_ec=AMBER, label=name)
+    arrow(ax, 1.3, 0.85, 1.4, 1.35, c=MUTED)
+    arrow(ax, 1.8, 0.85, 3.9, 1.35, c=MUTED)
+    arrow(ax, 2.0, 0.85, 6.1, 1.35, c=MUTED)
+    # attention box
+    top = 1.4 + max(rows, qrows) * cell + 0.55
+    box(ax, 2.3, top, 3.6, 0.6, "softmax(q·kᵀ + causal mask) · v", fc="white", ec=INK, fs=10.5)
+    arrow(ax, 1.55, 1.4 + qrows * cell + 0.3, 2.6, top, c=VIOLET)
+    arrow(ax, 4.05, 1.4 + rows * cell + 0.3, 4.05, top, c=TEAL)
+    arrow(ax, 6.25, 1.4 + rows * cell + 0.3, 5.6, top, c=TEAL)
+    out_rows = len(toks)
+    grid(ax, 3.45, top + 1.0, out_rows, cols, cell, GREY_L, "#9ca3af")
+    arrow(ax, 4.1, top + 0.6, 4.1, top + 0.98, c=INK)
+    ax.text(3.45 + cols * cell + 0.15, top + 1.0 + out_rows * cell / 2, "output rows → next token",
+            fontsize=9.5, color=MUTED, va="center")
+    # side notes
+    nx = 7.6
+    if prefill:
+        notes = [("Work", "all prompt tokens at once"), ("Bound by", "compute (big matmuls)"),
+                 ("Sets", "TTFT"), ("Saves", "k, v → KV cache")]
+    else:
+        notes = [("Work", "1 token per step"), ("Bound by", "memory bandwidth"),
+                 ("Sets", "TPOT"), ("Reuses", "cached k, v (amber)")]
+    for i, (a, b) in enumerate(notes):
+        y = 4.3 - i * 0.75
+        ax.text(nx, y, a, fontsize=9.5, color=MUTED)
+        ax.text(nx, y - 0.3, b, fontsize=11, color=INK, weight="bold")
+    if not prefill:
+        box(ax, 7.6, 0.35, 2.2, 0.45, "amber = KV cache", fc=AMBER_L, ec=AMBER, fs=9.5)
+    save(fig, f"l1_kv_{phase}.png")
+
+
+# 4. Throughput vs latency timelines --------------------------------------
+def timeline_rows(ax, y0, rows, scale, x0):
+    for i, (label, arrive, start, end) in enumerate(rows):
+        y = y0 - i * 0.6
+        ax.text(x0 - 0.15, y + 0.2, label, ha="right", fontsize=9.5, color=INK, va="center")
+        if start > arrive:
+            box(ax, x0 + arrive * scale, y, (start - arrive) * scale, 0.4, "wait", fc=GREY_L,
+                ec="#9ca3af", fs=8.5, r=0.05)
+        box(ax, x0 + start * scale, y, (end - start) * scale, 0.4, f"{end-arrive:.1f}s", fc=TEAL,
+            ec=TEAL, tc="white", fs=8.5, r=0.05)
+        ax.plot([x0 + arrive * scale] * 2, [y - 0.05, y + 0.45], color=AMBER, lw=2)
+
+
+def throughput_latency():
+    fig, ax = canvas(10, 5.6, "Lesson 2 · Throughput vs latency",
+                     "Same three requests. Amber tick = request arrives. Teal = being processed.")
+    x0, scale = 2.3, 2.2
+    ax.text(0.3, 3.9, "A. One at a time (latency first)", fontsize=12, weight="bold", color=TEAL)
+    timeline_rows(ax, 3.3, [("The quick brown fox", 0, 0, 1.0), ("The rain", 0.8, 1.0, 2.0),
+                            ("What comes up", 1.6, 2.0, 3.0)], scale, x0)
+    ax.text(x0 + 3.2 * scale, 2.9, "avg latency ≈ 1.2 s\nthroughput ≈ 1 req/s",
+            fontsize=10, color=INK, va="center")
+    ax.text(0.3, 1.75, "B. Wait, then batch (throughput first)", fontsize=12, weight="bold", color=VIOLET)
+    timeline_rows(ax, 1.15, [("The quick brown fox", 0, 0.8, 2.2), ("The rain", 0.8, 0.8, 2.2)],
+                  scale, x0)
+    ax.text(x0 + 3.2 * scale, 0.95, "first user waits longer,\nbut throughput rises\n(≈ 1.2 req/s in the\ncourse example)",
+            fontsize=10, color=INK, va="center")
+    ax.annotate("", xy=(x0 + 3.05 * scale, 4.15), xytext=(x0, 4.15),
+                arrowprops=dict(arrowstyle="-|>", color=MUTED))
+    ax.text(x0 + 3.1 * scale, 4.15, "time", color=MUTED, fontsize=9, va="center")
+    save(fig, "l2_throughput_vs_latency.png")
+
+
+# 5. Left padding ---------------------------------------------------------
+def padding():
+    fig, ax = canvas(10, 3.9, "Lesson 2 · Making a batch with left padding",
+                     "Short prompts get PAD tokens on the LEFT so every row ends at the same edge.")
+    rows = [["The", "quick", "brown", "fox", "jumped", "over", "the"],
+            ["PAD", "PAD", "The", "rain", "in", "Spain", "falls"],
+            ["PAD", "PAD", "PAD", "What", "comes", "up", "must"]]
+    nxt = ["fence", "on", "be"]
+    for r, row in enumerate(rows):
+        y = 2.2 - r * 0.7
+        for c, w in enumerate(row):
+            pad = w == "PAD"
+            box(ax, 0.4 + c * 1.0, y, 0.92, 0.5, w, fc="white" if pad else GREY_L,
+                ec="#d1d5db" if pad else "#9ca3af", tc=MUTED if pad else INK, fs=9.5)
+            ax.text(0.86 + c * 1.0, y - 0.13, "0" if pad else "1", ha="center", fontsize=7.5,
+                    color=AMBER if pad else TEAL)
+        arrow(ax, 7.4, y + 0.25, 8.1, y + 0.25, c=TEAL)
+        box(ax, 8.2, y, 1.1, 0.5, nxt[r], fc=AMBER, ec=AMBER, tc="white", bold=True, fs=10)
+    ax.text(0.4, 0.05, "Small numbers = attention mask (0 = ignore). New tokens are appended on the right.",
+            fontsize=9.5, color=MUTED)
+    save(fig, "l2_left_padding.png")
+
+
+# 6. Static vs continuous batching ----------------------------------------
+def static_vs_continuous():
+    fig, ax = canvas(11, 6.8, "Lesson 3 · Static vs continuous batching",
+                     "Batch of 4 slots. One long request (L) and many short ones (s). Each cell = one token step.")
+    steps = 14
+    cw = 0.5
+    x0 = 1.6
+
+    def draw(y0, grid_rows, title, color):
+        ax.text(0.3, y0 + 0.55, title, fontsize=12, weight="bold", color=color)
+        for r, row in enumerate(grid_rows):
+            y = y0 - r * 0.45
+            ax.text(x0 - 0.15, y + 0.17, f"slot {r+1}", ha="right", fontsize=9, color=MUTED, va="center")
+            for c in range(steps):
+                v = row[c] if c < len(row) else ""
+                fc = {"L": VIOLET, "": "white", ".": GREY_L}.get(v, TEAL)
+                ax.add_patch(plt.Rectangle((x0 + c * cw, y), cw * 0.92, 0.36, fc=fc,
+                                           ec="#d1d5db", lw=0.6))
+                if v and v not in ".":
+                    ax.text(x0 + c * cw + cw * 0.46, y + 0.18, v, ha="center", va="center",
+                            fontsize=7.5, color="white")
+
+    L = ["L"] * 12
+    static = [L, ["s1"] * 3 + ["."] * 9 + ["s4"] * 2, ["s2"] * 3 + ["."] * 9 + ["s5"] * 2,
+              ["s3"] * 3 + ["."] * 9 + ["s6"] * 2]
+    cont = [L, ["s1"] * 3 + ["s4"] * 3 + ["s7"] * 3, ["s2"] * 3 + ["s5"] * 3 + ["s8"] * 3,
+            ["s3"] * 3 + ["s6"] * 3 + ["s9"] * 3]
+    draw(4.4, static, "Static: short requests finish, but their slots sit idle until L is done", AMBER)
+    draw(1.9, cont, "Continuous: a finished slot is refilled from the queue at the next step", TEAL)
+    ax.text(x0 + steps * cw + 0.2, 3.75, "grey = wasted slot\ns4-s6 start only\nat step 13",
+            fontsize=9, color=INK, va="center")
+    ax.text(x0 + steps * cw + 0.2, 1.25, "no idle slots\n9 short requests\ndone by step 9",
+            fontsize=9, color=INK, va="center")
+    save(fig, "l3_static_vs_continuous.png")
+
+
+# 7. Continuous batching loop ---------------------------------------------
+def cb_loop():
+    fig, ax = canvas(10, 3.7, "Lesson 3 · The continuous batching loop",
+                     "Repeated every token step until the queue is empty and every request is finished.")
+    steps = [("Queue", "requests waiting", GREY_L, INK), ("Prefill", "new requests\n(own batch)", VIOLET_L, VIOLET),
+             ("Merge", "left-pad +\nconcat", AMBER_L, AMBER), ("Decode", "1 token for\neveryone", TEAL_L, TEAL),
+             ("Filter", "drop finished,\ntrim padding", AMBER_L, AMBER)]
+    for i, (t, s, fc, ec) in enumerate(steps):
+        x = 0.3 + i * 1.95
+        box(ax, x, 0.9, 1.6, 1.3, "", fc=fc, ec=ec, lw=1.6)
+        ax.text(x + 0.8, 1.85, t, ha="center", fontsize=12, weight="bold", color=ec)
+        ax.text(x + 0.8, 1.3, s, ha="center", va="center", fontsize=9, color=INK)
+        if i < len(steps) - 1:
+            arrow(ax, x + 1.62, 1.55, x + 1.93, 1.55, c=INK)
+    ax.add_patch(FancyArrowPatch((8.9, 0.88), (1.1, 0.88), connectionstyle="arc3,rad=-0.15",
+                                 arrowstyle="-|>", mutation_scale=12, color=TEAL, lw=1.4))
+    ax.text(5.0, 0.05, "next step: free slots are refilled from the queue", ha="center", fontsize=9, color=TEAL)
+    save(fig, "l3_loop.png")
+
+
+if __name__ == "__main__":
+    autoregressive(); kv_diagram("prefill"); kv_diagram("decode")
+    throughput_latency(); padding(); static_vs_continuous(); cb_loop()
+    print("done")
