@@ -122,17 +122,30 @@ Notebook: [`lesson3_continuous_batching.ipynb`](lesson3_continuous_batching.ipyn
 
 **Idea.** Every token step is independent, so the batch can change after **every step**. A finished request leaves, and a waiting request takes its slot. The result is the throughput of batching without short requests waiting on long ones.
 
+![Three ways to serve the same 3 requests](images/l3_three_way_timeline.png)
+
+| | Avg latency | Throughput |
+|---|---|---|
+| One at a time | 1.2 s/request | 1 request/s |
+| Synchronous batching | 1.67 s/request (worse) | 1.25 requests/s |
+| **Continuous batching** | **1.17 s/request (best)** | **1.25 requests/s** |
+
 ![Static vs continuous batching](images/l3_static_vs_continuous.png)
 
-**The loop** (I wrote my own `init_batch`, `generate_next_token`, `merge_batches` and `filter_batch` helpers):
+**The loop.** The helpers `init_batch`, `generate_next_token`, `merge_batches` and `filter_batch` are written from scratch in the notebook:
 
 ![Continuous batching loop](images/l3_loop.png)
+
+**Merging** a newly prefilled batch into the running one (left-pad, then stack), and **filtering** finished rows (drop, then trim padding):
+
+![merge_batches](images/l3_merge.png)
+![filter_batch](images/l3_filter.png)
 
 **Experiment.** 32 requests with batch size 8. In each group of 8, one request wants 100 tokens and seven want 10, which is the worst case for static batching.
 
 | | Static batching | Continuous batching |
 |---|---|---|
-| Course video (CPU) | about 71 s | about 21 s |
+| Reference run (CPU) | about 71 s | about 21 s |
 | My run | _to fill in_ | _to fill in_ |
 
 **Why it matters.** Continuous batching is what lets servers keep throughput high and per-token latency low, and it makes **token streaming** possible.
@@ -153,3 +166,7 @@ numbers:
 1. Open a notebook in Google Colab.
 2. Run the first cell to install packages (`torch`, `transformers`, `matplotlib`, `numpy`).
 3. A CPU runtime is fine. No Hugging Face token is needed for `gpt2`.
+
+## Credits
+
+These notebooks follow the DeepLearning.AI short course [Efficiently Serving LLMs](https://www.deeplearning.ai/short-courses/efficiently-serving-llms/), built with Predibase and taught by Travis Addair. The notes, diagrams and experiments here are our own versions for learning.

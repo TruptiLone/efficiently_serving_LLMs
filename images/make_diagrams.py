@@ -250,7 +250,121 @@ def cb_loop():
     save(fig, "l3_loop.png")
 
 
+# 8. Three ways to serve the same 3 requests --------------------------------
+def token_bar(ax, x, y, segs, scale, h=0.42):
+    """segs = list of (kind, duration, label); kind in prefill/decode/idle/pause."""
+    for kind, d, lab in segs:
+        fc = {"prefill": TEAL, "decode": "#14b8a6", "idle": "#9ca3af", "pause": "#4b5563"}[kind]
+        ax.add_patch(plt.Rectangle((x, y), d * scale - 0.02, h, fc=fc, ec="white", lw=0.8))
+        if lab:
+            ax.text(x + d * scale / 2, y + h / 2, lab, ha="center", va="center", fontsize=7.5, color="white")
+        x += d * scale
+    return x
+
+
+def three_way():
+    fig, ax = canvas(13, 10.2, "Lesson 3 · Same 3 requests, three ways to serve them",
+                     "Each small box = one token step (1 = prefill, 2-8 = decode). Course example numbers.")
+    scale, x0 = 2.6, 2.3
+    P, D = 0.3, 0.1
+    tokens = lambda: [("prefill", P, "1")] + [("decode", D, str(i)) for i in range(2, 9)]
+    names = ["quick brown fox", "The rain", "What comes up"]
+
+    def panel(ytop, title, color, rows, lat, thr, lat_note, thr_note, lats):
+        ax.text(0.3, ytop, title, fontsize=12.5, weight="bold", color=color)
+        for i, (arrive, segs) in enumerate(rows):
+            y = ytop - 0.75 - i * 0.62
+            ax.text(x0 - 0.15, y + 0.21, names[i], ha="right", va="center", fontsize=9, color=INK)
+            end = token_bar(ax, x0 + arrive * scale, y, segs, scale)
+            ax.plot([x0 + arrive * scale] * 2, [y - 0.05, y + 0.47], color=AMBER, lw=2)
+            ax.text(end + 0.08, y + 0.21, f"{lats[i]} s", va="center", fontsize=8.5, color=MUTED)
+        mx = x0 + 3.25 * scale + 0.3
+        ax.text(mx, ytop - 0.85, f"avg latency  {lat}", fontsize=10.5, weight="bold", color=INK)
+        ax.text(mx, ytop - 1.2, lat_note, fontsize=9, color=MUTED)
+        ax.text(mx, ytop - 1.65, f"throughput   {thr}", fontsize=10.5, weight="bold", color=INK)
+        ax.text(mx, ytop - 2.0, thr_note, fontsize=9, color=MUTED)
+
+    # A: one at a time
+    a = [(0.0, tokens()),
+         (0.8, [("idle", 0.2, "")] + tokens()),
+         (1.6, [("idle", 0.4, "")] + tokens())]
+    panel(8.9, "A. One at a time (no batching)", TEAL, a, "1.2 s/req", "1 req/s",
+          "each request waits its turn", "server does 1 thing at a time", ["1.0", "1.2", "1.4"])
+    # B: synchronous
+    b = [(0.0, [("idle", 1.4, "idle")] + tokens()),
+         (0.8, [("idle", 0.6, "idle")] + tokens()),
+         (1.4, tokens())]
+    panel(6.05, "B. Synchronous batching (wait, then run together)", AMBER, b, "1.67 s/req", "1.25 req/s",
+          "▲ worse: early users wait", "▲ better: 3 done by 2.4 s", ["2.4", "1.6", "1.0"])
+    # C: continuous
+    c = [(0.0, [("prefill", P, "1")] + [("decode", D, str(i)) for i in range(2, 7)] + [("pause", P, "")]
+          + [("decode", D, str(i)) for i in (7, 8)]),
+         (0.8, [("prefill", P, "1")] + [("decode", D, str(i)) for i in range(2, 7)] + [("pause", P, "")]
+          + [("decode", D, str(i)) for i in (7, 8)]),
+         (1.6, tokens())]
+    panel(3.2, "C. Continuous batching (join at the next token step)", VIOLET, c, "1.17 s/req", "1.25 req/s",
+          "▼ best: no waiting to start", "same as B, better with mixed lengths", ["1.25", "1.25", "1.0"])
+    # legend
+    lx = 0.3
+    for kind, lab in [("prefill", "prefill (first token)"), ("decode", "decode step"),
+                      ("idle", "waiting / idle"), ("pause", "paused while a new request prefills")]:
+        token_bar(ax, lx, 0.1, [(kind, 0.12, "")], 2.6, h=0.3)
+        ax.text(lx + 0.4, 0.25, lab, va="center", fontsize=9, color=INK)
+        lx += 0.6 + 0.085 * len(lab)
+    save(fig, "l3_three_way_timeline.png")
+
+
+# 9. Merge and filter --------------------------------------------------------
+def token_rows(ax, x, y, rows, w=0.95, h=0.42, label=None):
+    for r, row in enumerate(rows):
+        for c, t in enumerate(row):
+            if t is None:
+                continue
+            kind = "pad" if t == "PAD" else "end" if t == "END" else "tok"
+            fc = {"pad": AMBER_L, "end": "#b91c1c", "tok": GREY_L}[kind]
+            ec = {"pad": AMBER, "end": "#b91c1c", "tok": "#9ca3af"}[kind]
+            tc = {"pad": AMBER, "end": "white", "tok": INK}[kind]
+            box(ax, x + c * w, y - r * (h + 0.08), w - 0.06, h, t, fc=fc, ec=ec, tc=tc, fs=9, r=0.05)
+    if label:
+        ax.text(x - 0.15, y + h / 2, label, ha="right", va="center", fontsize=10, color=MUTED, weight="bold")
+
+
+def merge_diagram():
+    fig, ax = canvas(10, 5.6, "Lesson 3 · merge_batches()",
+                     "A running batch and a newly prefilled batch have different lengths. Left-pad, then stack.")
+    token_rows(ax, 2.4, 3.9, [["The", "quick", "brown", "fox"]], label="running")
+    ax.text(1.0, 3.35, "+", fontsize=20, weight="bold", color=INK, ha="center")
+    token_rows(ax, 2.4 + 0.95, 2.95, [["PAD", "The", "rain"], ["What", "comes", "up"]], label="new")
+    arrow(ax, 4.3, 1.95, 4.3, 1.6, c=INK)
+    token_rows(ax, 2.4, 1.1, [["The", "quick", "brown", "fox"], ["PAD", "PAD", "The", "rain"],
+                              ["PAD", "What", "comes", "up"]], label="merged")
+    notes = ["1. find the longer length (4)", "2. left-pad the shorter batch:",
+             "   attention mask → 0", "   KV cache → zeros on the left", "3. concatenate on the batch dim"]
+    for i, n in enumerate(notes):
+        ax.text(6.6, 3.95 - i * 0.42, n, fontsize=9.5, color=INK)
+    save(fig, "l3_merge.png")
+
+
+def filter_diagram():
+    fig, ax = canvas(12, 6.3, "Lesson 3 · filter_batch()",
+                     "After each decode step: remove finished rows, then trim padding columns nobody needs.")
+    rows = [["The", "quick", "brown", "fox", "jumped", "over", "the", "fence", "END"],
+            ["PAD", "PAD", "The", "rain", "in", "Spain", "falls", "on", "the"],
+            ["PAD", "What", "comes", "up", "must", "be", "a", "good", "idea"]]
+    x = 2.2
+    token_rows(ax, x, 4.6, rows, w=1.0, label="before")
+    arrow(ax, 6.6, 3.15, 6.6, 2.8, c=INK)
+    ax.text(6.8, 2.95, "1. drop row 1 (hit END / max tokens)", fontsize=9.5, color=INK, va="center")
+    token_rows(ax, x, 2.3, rows[1:], w=1.0, label="after drop")
+    arrow(ax, 6.6, 1.35, 6.6, 1.0, c=INK)
+    ax.text(6.8, 1.15, "2. trim 1 column: every row starts with ≥1 PAD", fontsize=9.5, color=INK, va="center")
+    token_rows(ax, x + 1.0, 0.5, [r[1:] for r in rows[1:]], w=1.0, label="")
+    ax.text(x - 0.15, 0.71, "trimmed", ha="right", va="center", fontsize=10, color=MUTED, weight="bold")
+    save(fig, "l3_filter.png")
+
+
 if __name__ == "__main__":
     autoregressive(); kv_diagram("prefill"); kv_diagram("decode")
     throughput_latency(); padding(); static_vs_continuous(); cb_loop()
+    three_way(); merge_diagram(); filter_diagram()
     print("done")
