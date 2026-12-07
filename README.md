@@ -155,6 +155,24 @@ Notebook: [`lesson3_continuous_batching.ipynb`](lesson3_continuous_batching.ipyn
 
 In static batching, each group waits for its one 100-token request, so the seven short requests sit idle. In continuous batching, they finish and leave, and new requests take their slots right away. That is why the average latency drops even more than the total time.
 
+**Three of the 32 requests, step by step.** Every request uses the same 7-token prompt, *"The quick brown fox jumped over the"*. Only the number of tokens each request asks for changes:
+
+| Request | Prompt | Asks for | Static batching | Continuous batching | Output |
+|---|---|---|---|---|---|
+| #1 | "The quick brown fox jumped over the" | 100 tokens | prefill with its group of 8, then 100 decode steps | prefill, then 100 decode steps; leaves at step 100 | "...fence and ran to the other side of the fence. He was about to run when he saw the fox. He ran to the other side of the fence..." (repeats) |
+| #2 | "The quick brown fox jumped over the" | 10 tokens | done after 10 steps, but **stays in the batch until step 100**, because #1 is still running | **leaves after step 10**; request #9 from the queue takes its slot | "...fence and ran to the other side of the fence" |
+| #3 | "The quick brown fox jumped over the" | 10 tokens | same as #2: waits 90 extra steps | same as #2: leaves after step 10; request #10 takes its slot | "...fence and ran to the other side of the fence" |
+
+How each request is processed:
+
+1. **Tokenize** the prompt into 7 tokens. Prompts are left-padded to the same length when batched (Lesson 2).
+2. **Prefill:** one forward pass over the prompt fills the KV cache and gives the first new token (" fence").
+3. **Decode:** each step feeds only the last token and reuses the KV cache (Lesson 1).
+4. **Static batching** keeps all 8 rows until the longest one finishes.
+5. **Continuous batching** runs `filter_batch` after every step to remove finished rows, and `merge_batches` to add waiting requests.
+
+So #2 and #3 get the same answer either way. What changes is **when they get it**: after 10 steps instead of 100.
+
 **Why it matters.** Continuous batching is what lets servers keep throughput high and per-token latency low, and it makes **token streaming** possible.
 
 ---
