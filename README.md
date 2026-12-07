@@ -148,7 +148,12 @@ Notebook: [`lesson3_continuous_batching.ipynb`](lesson3_continuous_batching.ipyn
 | | Static batching | Continuous batching |
 |---|---|---|
 | Reference run (CPU) | about 71 s | about 21 s |
-| My run | _to fill in_ | _to fill in_ |
+| My run: total time | 100.65 s | **19.33 s (5.2x faster)** |
+| My run: avg latency per request | 72.02 s | **6.66 s (10.8x lower)** |
+| My run: requests/s | 0.32 | **1.66** |
+| My run: useful tokens/s | 6.8 | **35.2** |
+
+In static batching, each group waits for its one 100-token request, so the seven short requests sit idle. In continuous batching, they finish and leave, and new requests take their slots right away. That is why the average latency drops even more than the total time.
 
 **Why it matters.** Continuous batching is what lets servers keep throughput high and per-token latency low, and it makes **token streaming** possible.
 
