@@ -91,9 +91,17 @@ Notebook: [`lesson2_batching.ipynb`](lesson2_batching.ipynb)
 
 ![Left padding](images/l2_left_padding.png)
 
-**Throughput vs latency.** Serving one request at a time keeps each user's wait short but finishes few requests per second. Waiting and batching finishes more requests per second, but each user waits a little longer.
+**Throughput vs latency.** The same three requests are handled two ways (course example numbers):
 
 ![Throughput vs latency](images/l2_throughput_vs_latency.png)
+
+| | A. One at a time | B. Wait, then batch |
+|---|---|---|
+| Per-request time | 1.0 s, 1.2 s, 1.4 s | 2.4 s, 1.6 s, 1.0 s |
+| **Avg latency** | **1.2 s/request** | **1.67 s/request** (worse) |
+| **Throughput** | **1 request/s** | **1.25 requests/s** (better) |
+
+Batching makes the early users wait (idle) until the batch is full, so average latency goes up. All three requests then run together and finish sooner overall, so throughput goes up. You can't get the best of both, which is the trade-off this lesson is about.
 
 **My result:** _to fill in after my Colab run (batch sizes 1 to 128: throughput in tok/s and latency in ms per step)._
 

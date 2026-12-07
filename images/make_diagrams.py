@@ -132,35 +132,42 @@ def kv_diagram(phase):
 
 
 # 4. Throughput vs latency timelines --------------------------------------
-def timeline_rows(ax, y0, rows, scale, x0):
+def panel(ax, x0, title, color, rows, total, lat, thr, lat_tag, thr_tag):
+    """rows = (label, arrive, start, end). One time unit = 1.25 inches."""
+    scale = 1.25
+    ax.text(x0, 5.3, title, fontsize=12.5, weight="bold", color=color)
+    box(ax, x0 - 0.1, 1.4, 3.4 * scale + 0.2, 3.65, fc="#f9fafb", ec="#e5e7eb", r=0.12)
+    ax.text(x0 + 3.35 * scale, 1.55, "LLM server", ha="right", fontsize=10, color=MUTED, weight="bold")
     for i, (label, arrive, start, end) in enumerate(rows):
-        y = y0 - i * 0.6
-        ax.text(x0 - 0.15, y + 0.2, label, ha="right", fontsize=9.5, color=INK, va="center")
+        y = 4.15 - i * 1.0
         if start > arrive:
-            box(ax, x0 + arrive * scale, y, (start - arrive) * scale, 0.4, "wait", fc=GREY_L,
-                ec="#9ca3af", fs=8.5, r=0.05)
-        box(ax, x0 + start * scale, y, (end - start) * scale, 0.4, f"{end-arrive:.1f}s", fc=TEAL,
-            ec=TEAL, tc="white", fs=8.5, r=0.05)
-        ax.plot([x0 + arrive * scale] * 2, [y - 0.05, y + 0.45], color=AMBER, lw=2)
+            box(ax, x0 + arrive * scale, y, (start - arrive) * scale, 0.45, "idle" if start - arrive > 0.3 else "", fc="#9ca3af",
+                ec="#9ca3af", tc="white", fs=8.5, r=0.04)
+        box(ax, x0 + start * scale, y, (end - start) * scale, 0.45, "active", fc=TEAL, ec=TEAL,
+            tc="white", fs=8.5, r=0.04)
+        ax.annotate("", xy=(x0 + end * scale, y + 0.62), xytext=(x0 + arrive * scale, y + 0.62),
+                    arrowprops=dict(arrowstyle="<->", color=INK, lw=0.9))
+        ax.text(x0 + (arrive + end) / 2 * scale, y + 0.72, f"{end - arrive:g} s", ha="center",
+                fontsize=9, color=INK)
+        ax.plot([x0 + arrive * scale] * 2, [1.15, y], color=AMBER, lw=1.2, ls=":")
+        ax.text(x0 + arrive * scale, 0.95 - (i % 2) * 0.28, label, ha="center", fontsize=8.5, color=AMBER)
+    ax.text(x0, 0.25, f"avg latency  {lat}", fontsize=11, color=INK, weight="bold")
+    ax.text(x0 + 3.2, 0.25, lat_tag, fontsize=10, color="#b91c1c" if lat_tag == "▲ worse" else MUTED)
+    ax.text(x0, -0.15, f"throughput   {thr}", fontsize=11, color=INK, weight="bold")
+    ax.text(x0 + 3.2, -0.15, thr_tag, fontsize=10, color="#15803d" if thr_tag == "▲ better" else MUTED)
+    ax.text(x0, -0.5, f"all 3 done after {total:g} s", fontsize=9, color=MUTED)
 
 
 def throughput_latency():
-    fig, ax = canvas(10, 5.6, "Lesson 2 · Throughput vs latency",
-                     "Same three requests. Amber tick = request arrives. Teal = being processed.")
-    x0, scale = 2.3, 2.2
-    ax.text(0.3, 3.9, "A. One at a time (latency first)", fontsize=12, weight="bold", color=TEAL)
-    timeline_rows(ax, 3.3, [("The quick brown fox", 0, 0, 1.0), ("The rain", 0.8, 1.0, 2.0),
-                            ("What comes up", 1.6, 2.0, 3.0)], scale, x0)
-    ax.text(x0 + 3.2 * scale, 2.9, "avg latency ≈ 1.2 s\nthroughput ≈ 1 req/s",
-            fontsize=10, color=INK, va="center")
-    ax.text(0.3, 1.75, "B. Wait, then batch (throughput first)", fontsize=12, weight="bold", color=VIOLET)
-    timeline_rows(ax, 1.15, [("The quick brown fox", 0, 0.8, 2.2), ("The rain", 0.8, 0.8, 2.2)],
-                  scale, x0)
-    ax.text(x0 + 3.2 * scale, 0.95, "first user waits longer,\nbut throughput rises\n(≈ 1.2 req/s in the\ncourse example)",
-            fontsize=10, color=INK, va="center")
-    ax.annotate("", xy=(x0 + 3.05 * scale, 4.15), xytext=(x0, 4.15),
-                arrowprops=dict(arrowstyle="-|>", color=MUTED))
-    ax.text(x0 + 3.1 * scale, 4.15, "time", color=MUTED, fontsize=9, va="center")
+    fig, ax = canvas(10.5, 6.6, "Lesson 2 · Throughput vs latency",
+                     "Same 3 requests (dotted line = when each user sends it). Course example numbers.")
+    ax.set_ylim(-0.7, 6.6)
+    panel(ax, 0.5, "A. One at a time (no batching)", TEAL,
+          [("quick brown fox", 0, 0, 1.0), ("The rain", 0.8, 1.0, 2.0), ("What comes up", 1.6, 2.0, 3.0)],
+          3.0, "1.2 s/req", "1 req/s", "", "")
+    panel(ax, 5.6, "B. Wait for all 3, then batch", VIOLET,
+          [("quick brown fox", 0, 1.4, 2.4), ("The rain", 0.8, 1.4, 2.4), ("What comes up", 1.4, 1.4, 2.4)],
+          2.4, "1.67 s/req", "1.25 req/s", "▲ worse", "▲ better")
     save(fig, "l2_throughput_vs_latency.png")
 
 
