@@ -34,7 +34,7 @@ can make each user wait a bit longer.
 | # | Purpose | Notebook | Status |
 |---|---|---|---|
 | 1 | Text Generation: prefill, decode, KV cache | [`lesson1_text_generation.ipynb`](lesson1_text_generation.ipynb) | In progress |
-| 2 | Batching | coming next | Planned |
+| 2 | Batching: padding, position ids, throughput vs latency | [`lesson2_batching.ipynb`](lesson2_batching.ipynb) | In progress |
 | 3 | Continuous Batching | coming next | Planned |
 | 4 | Quantization | Later |
 | 5 | Low-Rank Adaptation (LoRA) | Later |
