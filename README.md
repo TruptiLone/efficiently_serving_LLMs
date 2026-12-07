@@ -171,7 +171,7 @@ How each request is processed:
 4. **Static batching** keeps all 8 rows until the longest one finishes.
 5. **Continuous batching** runs `filter_batch` after every step to remove finished rows, and `merge_batches` to add waiting requests.
 
-So #2 and #3 get the same answer either way. What changes is **when they get it**: after 10 steps instead of 100.
+#2 and #3 get the same 10 tokens either way. Static batching keeps generating past them and throws that extra work away. What changes is **when they get their answer**: after 10 steps instead of 100.
 
 **Why it matters.** Continuous batching is what lets servers keep throughput high and per-token latency low, and it makes **token streaming** possible.
 
