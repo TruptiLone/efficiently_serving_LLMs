@@ -1,21 +1,12 @@
-# Efficiently Serving LLMs: my lab notebooks
+# Efficiently Serving LLMs: 
 
-My own Colab notebooks for the DeepLearning.AI short course
-[**Efficiently Serving LLMs**](https://www.deeplearning.ai/short-courses/efficiently-serving-llms/),
-built in partnership with [Predibase](https://predibase.com/) and taught by
-**Travis Addair** (co-founder and CTO of Predibase), with an introduction by **Andrew Ng**.
-
-All credit for the course material goes to the instructors and to the DeepLearning.AI and
-Predibase teams. The notebooks here are my re-runs and notes, written so they run in Google
-Colab using the public `gpt2` model from the Hugging Face Hub.
-
-## What the course is about
+## What it covers:
 
 Calling a hosted LLM API is the easy way to start. Once a team wants to run an open-source or
 fine-tuned model itself, it has to serve that model. A model wrapped in a simple web server
 handles one request at a time, so most users just wait, even on a strong GPU.
 
-The course shows, step by step, the ideas that real serving systems use to fix this:
+Here we are doing, step by step, the ideas that real serving systems use to fix this:
 
 | Idea | What it means in plain words |
 |---|---|
@@ -40,16 +31,11 @@ can make each user wait a bit longer.
 
 ## Focus now (lessons 1 to 3)
 
-| # | Lesson | Notebook | Status |
+| # | Purpose | Notebook | Status |
 |---|---|---|---|
 | 1 | Text Generation: prefill, decode, KV cache | [`lesson1_text_generation.ipynb`](lesson1_text_generation.ipynb) | In progress |
 | 2 | Batching | coming next | Planned |
 | 3 | Continuous Batching | coming next | Planned |
-
-## Later
-
-| # | Lesson | Status |
-|---|---|---|
 | 4 | Quantization | Later |
 | 5 | Low-Rank Adaptation (LoRA) | Later |
 | 6 | Multi-LoRA inference | Later |
