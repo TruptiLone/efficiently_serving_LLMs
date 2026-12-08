@@ -512,9 +512,33 @@ def vllm_queueing():
     save(fig, "vllm_queueing.png")
 
 
+def journey():
+    fig, ax = canvas(14, 4.3, "What we built, chapter by chapter",
+                     "Each chapter fixes the waste left by the one before it, then vLLM shows all of it in production.")
+    stages = [
+        ("Lesson 1", "KV cache", "reuse keys and values\ninstead of recomputing", "1.11 s → 0.48 s\n2.3x faster for 10 tokens", TEAL, TEAL_L),
+        ("Lesson 2", "Batching", "many prompts in one\nforward pass", "more tokens/s,\nlonger wait per user", AMBER, AMBER_L),
+        ("Lesson 3", "Continuous batching", "requests join and leave\nat every step", "100.6 s → 19.3 s\n5.2x faster, 10.8x lower wait", VIOLET, VIOLET_L),
+        ("Production", "vLLM on a T4 GPU", "PagedAttention, CUDA graphs,\nreal load from 1-32 users", "53 → 860 tok/s (16x)\nTPOT only 1.7x slower", INK, GREY_L),
+    ]
+    w, gap, x = 3.05, 0.35, 0.3
+    for k, (tag, name, what, res, ec, fc) in enumerate(stages):
+        box(ax, x, 0.25, w, 2.75, fc="white", ec=ec, lw=1.6, r=0.1)
+        box(ax, x, 2.2, w, 0.8, fc=fc, ec=ec, lw=1.6, r=0.1)
+        ax.text(x + w / 2, 2.8, tag.upper(), fontsize=8, color=ec, ha="center", va="center", weight="bold")
+        ax.text(x + w / 2, 2.45, name, fontsize=11.5, color=INK, ha="center", va="center", weight="bold")
+        ax.text(x + w / 2, 1.7, what, fontsize=9.5, color=MUTED, ha="center", va="center")
+        ax.text(x + w / 2, 0.8, res, fontsize=10, color=ec, ha="center", va="center", weight="bold")
+        if k < len(stages) - 1:
+            arrow(ax, x + w + 0.03, 1.6, x + w + gap - 0.03, 1.6, c=MUTED)
+        x += w + gap
+    save(fig, "overview_journey.png")
+
+
 if __name__ == "__main__":
     autoregressive(); kv_diagram("prefill"); kv_diagram("decode")
     throughput_latency(); padding(); static_vs_continuous(); cb_loop()
     three_way(); merge_diagram(); filter_diagram()
     vllm_stack(); paged_attention(); request_metrics(); vllm_results(); vllm_queueing()
+    journey()
     print("done")
