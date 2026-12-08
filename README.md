@@ -150,6 +150,30 @@ How to read the right-hand chart:
 - With synchronous batching, requests finish in 4 big steps. Each group of 8 waits for its one long request.
 - With continuous batching, short requests finish and leave within seconds, and queued requests take their slots right away.
 
+### When is each style the right choice?
+
+| | Best when | Why | Weak spot |
+|---|---|---|---|
+| **No batching** | Very low traffic, one user at a time | No waiting for anyone else, so a single request gets the lowest latency | Wastes the GPU, so throughput is poor |
+| **Synchronous (static) batching** | Offline jobs where every input exists up front: scoring a dataset, nightly summaries, evals. Also fixed-size models such as classifiers. | Full batches use the GPU well, and the code is simple | Early arrivals wait for the batch to fill, and the batch waits for its longest output |
+| **Continuous batching** | Live LLM serving with many users arriving at random times: chat, APIs, agents | Requests join and leave at every token step, so slots never sit idle. Best throughput *and* latency. | Needs a smarter scheduler and KV memory management (PagedAttention), plus short prefill pauses |
+
+**Key insight:** LLM outputs differ in length (10 tokens vs 500). Static batching waits for the slowest request. Continuous batching frees that slot as soon as a request finishes. That is why vLLM, SGLang and TGI all use continuous batching.
+
+**Why continuous batching pauses briefly:**
+
+- A GPU step can only prefill the prompts that are **present at that moment**.
+- Synchronous batching waits until every prompt has arrived, so all prompts prefill together in one step. The cost was paid earlier, as idle waiting.
+- Continuous batching starts each prompt as soon as it arrives. So a newcomer's prefill takes a step, and the running requests wait for that one step.
+- This gives continuous batching a much lower TTFT at the cost of a small bump in TPOT.
+- Chunked prefill (used in vLLM) mixes the newcomer's prefill into the same step as everyone's decode, so the pause mostly disappears.
+
+**Link to classic model serving:**
+
+- Triton's dynamic batching is like a small synchronous batch with a time limit.
+- It suits a classifier, because every request takes the same single step.
+- In my Triton project it lost at 1 user and won at 8 users (+40% throughput). That is the same trade-off.
+
 <details>
 <summary><b>Three of the 32 requests, step by step</b></summary>
 
