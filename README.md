@@ -54,9 +54,6 @@ Every technique here trades one against the other.
 
 **Result** (Colab CPU, 10 tokens):
 
-<table><tr>
-<td width="50%">
-
 | | No cache | KV cache |
 |---|---|---|
 | Total time | 1.11 s | **0.48 s** |
@@ -67,9 +64,7 @@ Every technique here trades one against the other.
 - After that, cached steps stay flat at about 40 ms each.
 - Uncached steps keep getting slower as the text grows.
 
-</td>
-<td width="50%"><img src="images/l1_result_cache_vs_no_cache.png" width="100%" alt="Lesson 1 timing"></td>
-</tr></table>
+<p align="center"><img src="images/l1_result_cache_vs_no_cache.png" width="460" alt="Lesson 1 timing: no cache vs KV cache"></p>
 
 **Takeaway:** the KV cache saves compute but costs memory, and that memory grows with every token and every user. Managing it is what serving systems are about.
 
@@ -86,12 +81,11 @@ Every technique here trades one against the other.
 3. Generated tokens for the whole batch with the KV cache from Lesson 1.
 4. Measured batch sizes from 1 to 128: throughput (tokens/s) against latency (time per step).
 
-<p align="center">
-  <img src="images/l2_left_padding.png" width="49%" alt="Left padding">
-  <img src="images/l2_throughput_vs_latency.png" width="49%" alt="Throughput vs latency">
-</p>
+<p align="center"><img src="images/l2_left_padding.png" width="620" alt="Left padding"></p>
 
 **The trade-off** (course example with 3 requests):
+
+<p align="center"><img src="images/l2_throughput_vs_latency.png" width="640" alt="Throughput vs latency"></p>
 
 | | One at a time | Wait, then batch |
 |---|---|---|
@@ -117,7 +111,7 @@ Batching makes early users wait until the batch is full, so average latency goes
 
 ### No batching vs synchronous batching vs continuous batching
 
-<p align="center"><img src="images/l3_three_way_timeline.png" width="640" alt="Three ways to serve the same requests"></p>
+<p align="center"><img src="images/l3_three_way_timeline.png" width="720" alt="Three ways to serve the same requests"></p>
 
 | Approach | How it works | Avg latency | Throughput |
 |---|---|---|---|
@@ -174,7 +168,7 @@ How each request is processed:
 3. **Decode** feeds only the last token each step (Lesson 1).
 4. **Continuous batching** then runs `filter_batch` and `merge_batches` after every step.
 
-#2 and #3 get the same text either way. What changes is **when** they get it: after 10 steps instead of 100.
+Requests #2 and #3 get the same text either way. What changes is **when** they get it: after 10 steps instead of 100.
 </details>
 
 <details>
