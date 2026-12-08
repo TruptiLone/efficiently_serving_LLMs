@@ -255,6 +255,8 @@ Requests #2 and #3 get the same text either way. What changes is **when** they g
 
 <p align="center"><img src="images/vllm_queueing.png" width="720" alt="Queueing test"></p>
 
+**The takeaway:** per-token speed barely changed, but time to first token exploded. So the delay was time spent in line, not compute. That's why vLLM packs in as many requests as KV-cache memory allows. The memory sets the batch size, and the batch size sets the queue.
+
 **What the results show:**
 
 - **Batching is nearly free during decode.** Each step reads all the weights whether it serves 1 user or 32. So 32 users gave **16x the throughput** while each token got only **1.7x slower**.
